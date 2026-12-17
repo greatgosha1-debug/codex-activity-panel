@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>Codex Activity Panel</title>
+<style>
+:root{color-scheme:dark;font-family:"Segoe UI",system-ui,sans-serif;color:#e9eef6;background:#10151e;--muted:#acb9cb;--line:#394455;--panel:#18212e}
+*{box-sizing:border-box}body{margin:0}main{max-width:1120px;margin:auto;padding:clamp(1rem,4vw,3rem)}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(2.25rem,5vw,3.5rem);letter-spacing:-.04em;line-height:1.1}h2{font-size:1.2rem}h3{font-size:1.05rem}
+a{color:#bad6ff;text-underline-offset:3px}a:hover{color:#e6efff}a:focus-visible,button:focus-visible,select:focus-visible{outline:2px solid #bad6ff;outline-offset:3px}
+.row,header{display:flex;align-items:baseline;justify-content:space-between;gap:.4rem .7rem;flex-wrap:wrap}
+header{align-items:end;margin-bottom:2rem;gap:1rem}.brand{color:#aac1ff;font-size:.86rem;font-weight:700;margin-bottom:.45rem}.subtitle{margin-top:.5rem}
+.muted,time,footer{color:var(--muted);font-size:.86rem}time{font-variant-numeric:tabular-nums}
+.feed{display:grid;gap:.38rem;justify-items:end}.section-title{margin-bottom:.75rem}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,295px),1fr));gap:.75rem}
+.card{min-width:0;display:grid;align-content:start;gap:.65rem;padding:1rem;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.badge{display:inline-flex;align-items:center;gap:.38rem;background:#303b4c;color:#d0daea;border-radius:99px;padding:.18rem .5rem;font-size:.77rem;font-weight:650;white-space:nowrap}
+.badge::before{content:"";width:.43rem;height:.43rem;background:currentColor;border-radius:50%}
+.badge.open{background:#243e60;color:#abd1ff}.badge.done{background:#203f35;color:#a8e7b7}.badge.stale{background:#473b27;color:#ffdc94}.badge.off{background:#4f2e38;color:#ffc0bf}
+.badge.approval{background:#7a303c;color:#ffe1e2}.needs-approval{background:#492530}.needs-approval td:first-child{box-shadow:inset 4px 0 #ef8591}
+.approval-note{margin:.5rem 0 .75rem;line-height:1.45}.approval-link{display:inline-block;margin-top:.4rem;font-weight:600}
+.action{line-height:1.42}.cloud{margin-top:1.8rem}.cloud .card{border-style:dashed}
+footer{margin-top:1.5rem;line-height:1.5}@media(max-width:530px){.feed{justify-items:start}}
+.table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+table{width:100%;min-width:620px;border-collapse:collapse;text-align:left}
+th,td{padding:.65rem .8rem;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:.8rem;color:var(--muted);background:#202b3a}tr:last-child td{border-bottom:0}
+td:first-child{width:27%}td:nth-child(2){width:16%;overflow-wrap:anywhere}td:last-child{white-space:nowrap}td h3{font-size:.94rem}td p.muted{margin-top:.25rem}
+.table-controls,.session-actions,.session-filters{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem .85rem}
+button,select{font:inherit;color:inherit;background:#253249;border:1px solid var(--line);border-radius:7px;padding:.42rem .65rem}
+button{cursor:pointer}button:hover{background:#31445f}button[aria-pressed="true"]{background:#314a70;border-color:#7397cc}
+.view-activity{margin-top:.45rem;font-size:.84rem;color:#d3e4ff}
+.session-dialog{width:min(820px,calc(100vw - 1.2rem));max-height:calc(100dvh - 1.2rem);padding:0;border:1px solid #52627c;border-radius:14px;background:#18212e;color:inherit;box-shadow:0 24px 70px #080b10cc}
+.session-dialog::backdrop{background:#080b10bf}
+.session-panel{display:flex;flex-direction:column;max-height:min(780px,calc(100dvh - 1.4rem))}
+.session-header{padding:1.1rem 1.3rem .85rem;border-bottom:1px solid var(--line)}
+.session-header h2{font-size:1.45rem;overflow-wrap:anywhere;margin-bottom:.15rem}
+.session-actions{margin:.65rem 0}.session-filters{justify-content:space-between}
+#session-note{margin:.45rem 0 0;line-height:1.4}
+.session-history{min-height:5rem;overflow:auto;padding:0 1.3rem .75rem}
+.event-list{list-style:none;padding:0;margin:0}
+.event-entry{padding:.8rem 0;line-height:1.45}.event-entry+.event-entry{border-top:1px solid var(--line)}
+.event-entry strong{overflow-wrap:anywhere}.event-meta{margin-top:.2rem}
+.event-entry .badge{margin-right:.45rem}
+.session-empty{padding:1.1rem 0}
+@media(max-width:530px){.session-header,.session-history{padding-left:.85rem;padding-right:.85rem}}
+</style>
+</head>
+<body><main>
+<header><div><h1>Codex Activity Panel</h1><p class="muted subtitle" id="time-zone">Windows sessions</p></div><div class="feed"><span class="badge" id="feed">Connecting</span><span class="muted" id="checked"></span></div></header>
+<p id="approval-feed" class="muted approval-note" role="status">Checking approval status</p>
+<section aria-labelledby="workers-title"><div class="row section-title"><h2 id="workers-title" tabindex="-1">Today's Windows sessions</h2><div class="table-controls"><label class="muted">Project <select id="project-filter"><option value="">All projects</option></select></label><label class="muted">Order <select id="session-order"><option value="latest">Latest activity</option><option value="fifo">FIFO · oldest session first</option></select></label></div></div><div class="table-wrap"><table><thead><tr><th scope="col">Session</th><th scope="col">Project</th><th scope="col">Status</th><th scope="col">Latest activity</th><th scope="col">Time</th></tr></thead><tbody id="workers"></tbody></table></div><p id="count" class="muted subtitle"></p></section>
+<footer><p id="unverified" hidden></p><p>Windows sessions and actions refresh every two seconds. A new session appears when Codex indexes it. Live cloud activity is unavailable. An open turn may be working or waiting and becomes stale after two minutes without a recorded event.</p></footer>
+</main>
+<dialog id="session-dialog" class="session-dialog" aria-labelledby="session-title">
+ <div class="session-panel">
+  <div class="session-header">
+   <div class="row"><h2 id="session-title"></h2><button id="session-close" type="button" autofocus>Close</button></div>
+   <div class="session-actions"><span id="session-lane" class="muted"></span><a id="session-source" target="_blank" rel="noopener">Open in Codex</a></div>
+   <div class="session-filters">
+    <div class="table-controls" role="group" aria-label="Activity filter"><button id="session-results" type="button" aria-pressed="true">Results</button><button id="session-all" type="button" aria-pressed="false">All activity</button></div>
+    <button id="session-refresh" type="button" hidden>Show new activity</button>
+   </div>
+   <p id="session-note" class="muted">Recent recorded summaries</p>
+  </div>
+  <div id="session-history" class="session-history" role="region" aria-label="Session activity" tabindex="0"><ol id="session-events" class="event-list"></ol></div>
+ </div>
+</dialog>
+<script>
+const make=(tag,text="",classes="")=>{const n=document.createElement(tag);if(text)n.textContent=text;if(classes)n.className=classes;return n;};
+let timeZone,format,demoOpened=false;
+function applyTimeZone(zone){
+ if(format&&timeZone===zone) return;
+ timeZone=zone;
+ format=new Intl.DateTimeFormat(undefined,{timeZone:zone,month:"short",day:"numeric",hour:"numeric",minute:"2-digit",second:"2-digit"});
+ document.querySelector("#time-zone").textContent="Windows sessions · "+zone;
+}
+function stamp(value){
+ if(!value)return make("span","No event timestamp","muted");
+ const n=make("time",format.format(new Date(value)));n.dateTime=value;n.title=value.replace("T"," ").replace("Z"," UTC");return n;
+}
+function title(item){
+ const heading=make("h3");
+ if(!item.url){heading.textContent=item.name;return heading;}
+ const link=make("a",item.name);link.href=item.url;link.target="_blank";link.rel="noopener";
+ heading.append(link);return heading;
+}
+const badges={"Open turn":"open","Turn finished":"done","Stale":"stale","Turn stopped":"off","Approval needed":"approval"};
+let current="",projectOptions="",workers=[];
+const grid=document.querySelector("#workers"),feed=document.querySelector("#feed");
+const order=document.querySelector("#session-order"),projectFilter=document.querySelector("#project-filter");
+const dialog=document.querySelector("#session-dialog"), historyView=document.querySelector("#session-history");
+const historyList=document.querySelector("#session-events"), historyNote=document.querySelector("#session-note");
+const allButton=document.querySelector("#session-all"), resultsButton=document.querySelector("#session-results");
+const refreshButton=document.querySelector("#session-refresh");
+let selectedSession, displayedHistory="", historyFilter="result";
+
+function eventRow(event){
+ const row=make("li","","event-entry"), heading=make("div","","row");
+ heading.append(make("strong",event.detail||event.label),stamp(event.at));
+ row.append(heading);
+ const meta=make("div","","event-meta muted");
+ if(event.outcome){
+   const color=event.outcome==="Completed"||event.outcome==="Succeeded"?"done":"off";
+   meta.append(make("span",event.outcome,"badge "+color));
+ }
+ const facts=[];
+ if(event.detail) facts.push(event.label);
+ if(Number.isFinite(event.durationMs)){
+   facts.push(event.durationMs<1000 ? event.durationMs+" ms" : Math.round(event.durationMs/100)/10+" s");
+ }
+ if(Number.isInteger(event.exitCode)) facts.push("Exit code "+event.exitCode);
+ if(facts.length) meta.append(document.createTextNode(facts.join(" · ")));
+ if(meta.childNodes.length) row.append(meta);
+ return row;
+}
+
+function showHistory(){
+ const events=selectedSession.events.filter(event=>historyFilter==="all"||event.phase==="result");
+ displayedHistory=JSON.stringify(selectedSession.events);
+ const empty=historyFilter==="result" ? "No tool results recorded yet." : "No activity recorded for this session yet.";
+ historyList.replaceChildren(...(events.length ? events.map(eventRow) : [make("li",empty,"session-empty muted")]));
+ resultsButton.setAttribute("aria-pressed",String(historyFilter==="result"));
+ allButton.setAttribute("aria-pressed",String(historyFilter==="all"));
+ refreshButton.hidden=true;
+ historyView.scrollTop=0;
+}
+
+function openSession(worker){
+ selectedSession=worker;
+ historyFilter=worker.events.some(event=>event.phase==="result")?"result":"all";
+ document.querySelector("#session-title").textContent=worker.name;
+ document.querySelector("#session-lane").textContent=worker.project+" · "+worker.lane;
+ const source=document.querySelector("#session-source");
+ source.hidden=!worker.url;
+ if(worker.url) source.href=worker.url;
+ else source.removeAttribute("href");
+ historyNote.textContent="Recent recorded summaries · "+timeZone;
+ showHistory();
+ dialog.showModal();
+}
+
+function syncSession(){
+ if(!dialog.open) return;
+ const latest=workers.find(worker=>worker.id===selectedSession.id);
+ if(!latest){
+   historyNote.textContent="Last recorded summaries · session no longer listed for today";
+   return;
+ }
+ selectedSession=latest;
+ historyNote.textContent="Recent recorded summaries · "+timeZone;
+ if(JSON.stringify(latest.events)===displayedHistory){refreshButton.hidden=true;return;}
+ const selection=document.getSelection();
+ if(historyView.scrollTop>8||(selection&&!selection.isCollapsed&&historyView.contains(selection.anchorNode))){
+   refreshButton.hidden=false;
+ }else{
+   showHistory();
+ }
+}
+
+document.querySelector("#session-close").addEventListener("click",()=>dialog.close());
+resultsButton.addEventListener("click",()=>{historyFilter="result";showHistory();});
+allButton.addEventListener("click",()=>{historyFilter="all";showHistory();});
+refreshButton.addEventListener("click",()=>{showHistory();historyView.focus({preventScroll:true});});
+dialog.addEventListener("close",()=>{
+ const opener=grid.querySelector('[data-session-id="'+selectedSession.id+'"]');
+ (opener||document.querySelector("#workers-title")).focus({preventScroll:true});
+ selectedSession=undefined;
+});
+
+function workerCard(worker,duplicateName){
+ const row=make("tr"), name=make("td"), project=make("td",worker.project), status=make("td"), activity=make("td"), at=make("td");
+ const identity = duplicateName ? worker.lane + " · Session " + worker.id.slice(-8) : worker.lane;
+ name.append(title(worker),make("p",identity,"muted"));
+ status.append(make("span",worker.state,"badge "+(badges[worker.state]||"")));
+ if(worker.approvalPending){
+   row.className="needs-approval";
+   if(worker.url){
+     const link=make("a","Review in Codex","approval-link");
+     link.href=worker.url;link.target="_blank";link.rel="noopener";
+     status.append(make("br"),link);
+   }
+ }
+ activity.append(make("p",worker.action||"No event recorded","action"));
+ at.append(stamp(worker.at));
+ row.append(name,project,status,activity,at);
+ const button=make("button","View activity","view-activity");
+ button.type="button";button.dataset.sessionId=worker.id;
+ button.setAttribute("aria-haspopup","dialog");
+ button.setAttribute("aria-label","View activity for "+worker.name);
+ button.addEventListener("click",()=>openSession(worker));
+ activity.append(button);
+ return row;
+}
+
+function emptyRow(message){
+ const row=make("tr"), cell=make("td",message,"muted");
+ cell.colSpan=5;row.append(cell);return row;
+}
+function renderWorkers(){
+ const shown=projectFilter.value ? workers.filter(worker=>worker.project===projectFilter.value) : workers;
+ const key=JSON.stringify([order.value,projectFilter.value,shown]);
+ if(key===current) return;
+ current=key;
+ const rows=order.value==="fifo" ? [...shown].sort((a,b)=>Number(b.approvalPending)-Number(a.approvalPending)||
+   (a.createdAt||a.at).localeCompare(b.createdAt||b.at)||a.id.localeCompare(b.id)) : shown;
+ const names=new Map();
+ for(const worker of rows) names.set(worker.name,(names.get(worker.name)||0)+1);
+ const focusedId=document.activeElement?.dataset?.sessionId;
+ grid.replaceChildren(...(rows.length ? rows.map(worker=>workerCard(worker,names.get(worker.name)>1)) :
+   [emptyRow("No sessions recorded today for this view.")]));
+ const active=rows.filter(worker=>worker.state==="Open turn").length;
+ document.querySelector("#count").textContent=rows.length+" listed · "+active+" recent open "+(active===1?"turn":"turns");
+ if(focusedId) grid.querySelector('[data-session-id="'+focusedId+'"]')?.focus({preventScroll:true});
+}
+order.addEventListener("change",renderWorkers);
+projectFilter.addEventListener("change",renderWorkers);
+
+function renderProjects(){
+ const names=[...new Set(workers.map(worker=>worker.project))].sort((a,b)=>a.localeCompare(b));
+ const key=JSON.stringify(names);
+ if(projectOptions===key) return;
+ projectOptions=key;
+ const selected=projectFilter.value;
+ const all=make("option","All projects");all.value="";
+ projectFilter.replaceChildren(all,...names.map(name=>{
+   const option=make("option",name);option.value=name;return option;
+ }));
+ projectFilter.value=names.includes(selected)?selected:"";
+}
+
+function render(data){
+ applyTimeZone(data.timeZone);
+ workers=data.workers;
+ const awaiting=data.workers.filter(w=>w.approvalPending).length;
+ const approvalMessage=data.approvalChecked>0
+   ? awaiting+" awaiting approval · "+data.approvalChecked+" Windows sessions checked"
+   : "Live approval status unavailable. In Codex, press Ctrl+Alt+A to open the next chat needing attention.";
+ const approvalFeed=document.querySelector("#approval-feed");
+ if(approvalFeed.textContent!==approvalMessage) approvalFeed.textContent=approvalMessage;
+ feed.className="badge "+(data.discoveryConnected?"open":"stale");
+ feed.textContent=data.demo?"Demo data":data.discoveryConnected?"Windows discovery online":"Windows discovery unavailable";
+ document.querySelector("#checked").replaceChildren("Last checked ",stamp(data.checkedAt));
+ const unverified=document.querySelector("#unverified");
+ unverified.hidden=!data.unverifiedCount;
+ unverified.textContent=data.unverifiedCount===1
+   ? "One other session had an index update without a recorded event today."
+   : data.unverifiedCount+" other sessions had index updates without recorded events today.";
+ renderProjects();
+ renderWorkers();
+ syncSession();
+ if(data.demo&&!demoOpened&&location.hash==="#results"){
+   demoOpened=true;
+   openSession(workers.find(worker=>worker.id==="demo-ci"));
+ }
+}
+async function update(){
+ try{
+   const r=await fetch("/api/activity",{cache:"no-store",signal:AbortSignal.timeout(4500)});
+   if(!r.ok)throw Error("Monitor unavailable");
+   render(await r.json());
+ }catch{
+   feed.className="badge off";feed.textContent="Monitor disconnected";
+   document.querySelector("#approval-feed").textContent="Approval status unavailable while the monitor is disconnected.";
+   document.querySelector("#count").textContent="Worker state unknown";
+   document.querySelector("#unverified").hidden=true;
+   if(!workers.length){
+     current="";
+     grid.replaceChildren(emptyRow("Waiting for the Windows monitor to reconnect."));
+   }
+   if(dialog.open) historyNote.textContent="Last recorded summaries · reconnecting";
+ }finally{setTimeout(update,2000);}
+}
+update();
+</script>
+</body></html>

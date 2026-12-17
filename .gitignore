@@ -1,0 +1,11 @@
+# Local configuration, data, and build artifacts
+.env
+.env.*
+*.sqlite*
+*.jsonl
+*.log
+*.pem
+*.key
+node_modules/
+.codex/
+browser-profile/
