@@ -6,6 +6,27 @@ import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import { discoverSessions } from "../discovery.mjs";
 import { projectEvent } from "../activity-events.mjs";
+import { readCloudSnapshot } from "../cloud-snapshot.mjs";
+
+test("cloud snapshots show status as observed and omit prior days and raw fields", t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "codex-cloud-snapshot-test-"));
+  const filename = path.join(directory, "snapshot.json");
+  const checkedAt = "2026-01-10T12:00:00.000Z";
+  const id = "00000000-0000-4000-8000-000000000010";
+  const old = "00000000-0000-4000-8000-000000000011";
+  fs.writeFileSync(filename, JSON.stringify({version:1, checkedAt, sessions:[
+    {id, title:"Example cloud session", status:"active", updatedAt:checkedAt, transcript:"synthetic-private-input"},
+    {id:old, title:"Old cloud session", status:"idle", updatedAt:"2026-01-08T12:00:00.000Z"},
+  ]}));
+  t.after(() => { fs.unlinkSync(filename); fs.rmdirSync(directory); });
+  const captured = readCloudSnapshot(Date.parse(checkedAt), filename);
+  assert.equal(captured.checkedAt,checkedAt);
+  assert.deepEqual(captured.workers.map(row => row.id),[id]);
+  assert.equal(captured.workers[0].state,"Active at check");
+  assert.equal(captured.workers[0].approvalPending,false);
+  assert(!JSON.stringify(captured).includes("synthetic-private-input"));
+  assert.equal(readCloudSnapshot(Date.parse("2026-01-12T12:00:00.000Z"), filename).workers.length,0);
+});
 
 test("recent discovery adds newly indexed sessions and excludes automatic approval reviews", t => {
   const fixture = fs.mkdtempSync(path.join(os.tmpdir(), "codex-panel-test-"));

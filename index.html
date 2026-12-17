@@ -45,8 +45,9 @@ button{cursor:pointer}button:hover{background:#31445f}button[aria-pressed="true"
 <body><main>
 <header><div><h1>Codex Activity Panel</h1><p class="muted subtitle" id="time-zone">Windows sessions</p></div><div class="feed"><span class="badge" id="feed">Connecting</span><span class="muted" id="checked"></span></div></header>
 <p id="approval-feed" class="muted approval-note" role="status">Checking approval status</p>
-<section aria-labelledby="workers-title"><div class="row section-title"><h2 id="workers-title" tabindex="-1">Today's Windows sessions</h2><div class="table-controls"><label class="muted">Project <select id="project-filter"><option value="">All projects</option></select></label><label class="muted">Order <select id="session-order"><option value="latest">Latest activity</option><option value="fifo">FIFO · oldest session first</option></select></label></div></div><div class="table-wrap"><table><thead><tr><th scope="col">Session</th><th scope="col">Project</th><th scope="col">Status</th><th scope="col">Latest activity</th><th scope="col">Time</th></tr></thead><tbody id="workers"></tbody></table></div><p id="count" class="muted subtitle"></p></section>
-<footer><p id="unverified" hidden></p><p>Windows sessions and actions refresh every two seconds. A new session appears when Codex indexes it. Live cloud activity is unavailable. An open turn may be working or waiting and becomes stale after two minutes without a recorded event.</p></footer>
+<p id="cloud-feed" class="muted approval-note" hidden></p>
+<section aria-labelledby="workers-title"><div class="row section-title"><h2 id="workers-title" tabindex="-1">Today's sessions</h2><div class="table-controls"><label class="muted">Source <select id="source-filter"><option value="">All sources</option><option value="windows">Windows</option><option value="cloud">Cloud snapshot</option></select></label><label class="muted">Project <select id="project-filter"><option value="">All projects</option></select></label><label class="muted">Order <select id="session-order"><option value="latest">Latest activity</option><option value="fifo">FIFO · oldest session first</option></select></label></div></div><div class="table-wrap"><table><thead><tr><th scope="col">Session</th><th scope="col">Project</th><th scope="col">Status</th><th scope="col">Latest activity</th><th scope="col">Time</th></tr></thead><tbody id="workers"></tbody></table></div><p id="count" class="muted subtitle"></p></section>
+<footer><p id="unverified" hidden></p><p>Windows sessions and actions refresh every two seconds. Cloud rows show status at the most recent snapshot. An open Windows turn may be working or waiting and becomes stale after two minutes without a recorded event.</p></footer>
 </main>
 <dialog id="session-dialog" class="session-dialog" aria-labelledby="session-title">
  <div class="session-panel">
@@ -69,7 +70,7 @@ function applyTimeZone(zone){
  if(format&&timeZone===zone) return;
  timeZone=zone;
  format=new Intl.DateTimeFormat(undefined,{timeZone:zone,month:"short",day:"numeric",hour:"numeric",minute:"2-digit",second:"2-digit"});
- document.querySelector("#time-zone").textContent="Windows sessions · "+zone;
+ document.querySelector("#time-zone").textContent=zone;
 }
 function stamp(value){
  if(!value)return make("span","No event timestamp","muted");
@@ -85,6 +86,7 @@ const badges={"Open turn":"open","Turn finished":"done","Stale":"stale","Turn st
 let current="",projectOptions="",workers=[];
 const grid=document.querySelector("#workers"),feed=document.querySelector("#feed");
 const order=document.querySelector("#session-order"),projectFilter=document.querySelector("#project-filter");
+const sourceFilter=document.querySelector("#source-filter"),cloudFeed=document.querySelector("#cloud-feed");
 const dialog=document.querySelector("#session-dialog"), historyView=document.querySelector("#session-history");
 const historyList=document.querySelector("#session-events"), historyNote=document.querySelector("#session-note");
 const allButton=document.querySelector("#session-all"), resultsButton=document.querySelector("#session-results");
@@ -166,7 +168,8 @@ dialog.addEventListener("close",()=>{
 
 function workerCard(worker,duplicateName){
  const row=make("tr"), name=make("td"), project=make("td",worker.project), status=make("td"), activity=make("td"), at=make("td");
- const identity = duplicateName ? worker.lane + " · Session " + worker.id.slice(-8) : worker.lane;
+ const source = worker.source==="cloud" ? worker.lane : "Windows · "+worker.lane;
+ const identity = duplicateName ? source + " · "+worker.id.slice(-8) : source;
  name.append(title(worker),make("p",identity,"muted"));
  status.append(make("span",worker.state,"badge "+(badges[worker.state]||"")));
  if(worker.approvalPending){
@@ -180,12 +183,14 @@ function workerCard(worker,duplicateName){
  activity.append(make("p",worker.action||"No event recorded","action"));
  at.append(stamp(worker.at));
  row.append(name,project,status,activity,at);
- const button=make("button","View activity","view-activity");
- button.type="button";button.dataset.sessionId=worker.id;
- button.setAttribute("aria-haspopup","dialog");
- button.setAttribute("aria-label","View activity for "+worker.name);
- button.addEventListener("click",()=>openSession(worker));
- activity.append(button);
+ if(worker.source!=="cloud"){
+   const button=make("button","View activity","view-activity");
+   button.type="button";button.dataset.sessionId=worker.id;
+   button.setAttribute("aria-haspopup","dialog");
+   button.setAttribute("aria-label","View activity for "+worker.name);
+   button.addEventListener("click",()=>openSession(worker));
+   activity.append(button);
+ }
  return row;
 }
 
@@ -193,27 +198,35 @@ function emptyRow(message){
  const row=make("tr"), cell=make("td",message,"muted");
  cell.colSpan=5;row.append(cell);return row;
 }
+function sourceWorkers(){
+ return sourceFilter.value
+   ? workers.filter(worker=>(worker.source||"windows")===sourceFilter.value) : workers;
+}
 function renderWorkers(){
- const shown=projectFilter.value ? workers.filter(worker=>worker.project===projectFilter.value) : workers;
- const key=JSON.stringify([order.value,projectFilter.value,shown]);
+ const shown=sourceWorkers().filter(worker=>!projectFilter.value||worker.project===projectFilter.value);
+ const key=JSON.stringify([order.value,projectFilter.value,sourceFilter.value,shown]);
  if(key===current) return;
  current=key;
- const rows=order.value==="fifo" ? [...shown].sort((a,b)=>Number(b.approvalPending)-Number(a.approvalPending)||
-   (a.createdAt||a.at).localeCompare(b.createdAt||b.at)||a.id.localeCompare(b.id)) : shown;
+ const rows=shown.sort((a,b)=>Number(b.approvalPending)-Number(a.approvalPending)||
+   (order.value==="fifo" ? (a.createdAt||a.at).localeCompare(b.createdAt||b.at) : b.at.localeCompare(a.at))||
+   a.id.localeCompare(b.id));
  const names=new Map();
  for(const worker of rows) names.set(worker.name,(names.get(worker.name)||0)+1);
  const focusedId=document.activeElement?.dataset?.sessionId;
  grid.replaceChildren(...(rows.length ? rows.map(worker=>workerCard(worker,names.get(worker.name)>1)) :
    [emptyRow("No sessions recorded today for this view.")]));
  const active=rows.filter(worker=>worker.state==="Open turn").length;
- document.querySelector("#count").textContent=rows.length+" listed · "+active+" recent open "+(active===1?"turn":"turns");
+ const cloudCount=rows.filter(worker=>worker.source==="cloud").length;
+ document.querySelector("#count").textContent=rows.length+" listed · "+active+" recent Windows open "+
+   (active===1?"turn":"turns")+(cloudCount ? " · "+cloudCount+" cloud "+(cloudCount===1?"session":"sessions") : "");
  if(focusedId) grid.querySelector('[data-session-id="'+focusedId+'"]')?.focus({preventScroll:true});
 }
 order.addEventListener("change",renderWorkers);
 projectFilter.addEventListener("change",renderWorkers);
+sourceFilter.addEventListener("change",()=>{renderProjects();renderWorkers();});
 
 function renderProjects(){
- const names=[...new Set(workers.map(worker=>worker.project))].sort((a,b)=>a.localeCompare(b));
+ const names=[...new Set(sourceWorkers().map(worker=>worker.project))].sort((a,b)=>a.localeCompare(b));
  const key=JSON.stringify(names);
  if(projectOptions===key) return;
  projectOptions=key;
@@ -227,7 +240,11 @@ function renderProjects(){
 
 function render(data){
  applyTimeZone(data.timeZone);
- workers=data.workers;
+ const cloud=data.cloud;
+ workers=[...data.workers,...(cloud?.workers||[])];
+ cloudFeed.hidden=!!data.demo;
+ if(cloud?.checkedAt) cloudFeed.replaceChildren("Cloud snapshot checked ",stamp(cloud.checkedAt)," · refreshed through Codex");
+ else cloudFeed.textContent="No cloud snapshot loaded.";
  const awaiting=data.workers.filter(w=>w.approvalPending).length;
  const approvalMessage=data.approvalChecked>0
    ? awaiting+" awaiting approval · "+data.approvalChecked+" Windows sessions checked"

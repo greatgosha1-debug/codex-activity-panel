@@ -7,6 +7,7 @@ import { dayKey, discoverSessions, timeZone } from "./discovery.mjs";
 import { approvalSnapshot, watchApprovals } from "./approvals.mjs";
 import { projectEvent } from "./activity-events.mjs";
 import { demoActivity } from "./demo.mjs";
+import { readCloudSnapshot } from "./cloud-snapshot.mjs";
 
 const loopback = "127.0.0.1";
 const preferredPort = 53141;
@@ -115,7 +116,8 @@ function activity() {
       url:"codex://threads/"+id}];
   }).sort((a,b) => Number(b.approvalPending) - Number(a.approvalPending) ||
     b.at.localeCompare(a.at) || a.id.localeCompare(b.id));
-  return {checkedAt,today,timeZone,discoveryConnected,unverifiedCount,approvalChecked:approvals?.checked ?? null,workers:rows};
+  return {checkedAt,today,timeZone,discoveryConnected,unverifiedCount,approvalChecked:approvals?.checked ?? null,
+    workers:rows,cloud:readCloudSnapshot(now)};
 }
 
 if (!demoMode) {

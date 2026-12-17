@@ -1,6 +1,6 @@
 # Codex Activity Panel
 
-A local Windows dashboard for seeing what Codex sessions are doing across projects. Sessions appear as Codex indexes them. Open any row to see its recent results in a separate, scrollable view.
+A local Windows dashboard for seeing what Codex sessions are doing across projects. Local sessions appear as Codex indexes them. Open a Windows session to see recent results in a separate, scrollable view.
 
 ![Session table with project filters and fictional sessions](docs/dashboard.png)
 
@@ -38,8 +38,15 @@ Set these environment variables before launching the panel.
 | **CODEX_ACTIVITY_TIME_ZONE** | IANA time zone for the display and day boundary. Defaults to the Windows time zone recognized by Node.js. |
 | **CODEX_ACTIVITY_DATA_DIR** | Codex data folder containing the local session index and logs. Defaults to the current user's .codex folder. |
 | **CODEX_ACTIVITY_APPROVALS_URL** | Optional loopback App Server WebSocket URL, for example ws://127.0.0.1:4500. Use the server that owns the sessions. |
+| **CODEX_ACTIVITY_CLOUD_SNAPSHOT** | Optional path to a local cloud metadata snapshot. Defaults to %LOCALAPPDATA%\CodexActivityPanel\cloud-sessions.json. |
 
 The panel reads runtime status through the approval connection. It routes you to Codex to act on a request. The standard desktop's internal connection and cloud sessions are outside this feed, so approval status is shown as unavailable when the owning server is inaccessible. [Codex App Server documentation](https://developers.openai.com/codex/app-server)
+
+## Cloud snapshots
+
+The **Source** filter can show cloud sessions alongside Windows sessions when a snapshot is available. Cloud rows display the state reported at the snapshot's check time. Open the session in Codex for current status and activity.
+
+The panel expects a local JSON file with version 1, an ISO timestamp field named checkedAt, and a sessions array. Each session contains id, title, status, and updatedAt. The project and createdAt fields are optional. Use metadata from a Codex session listing you can access. The panel reads the file locally as it refreshes. Keep it outside the Git repository.
 
 ## Data and privacy
 
